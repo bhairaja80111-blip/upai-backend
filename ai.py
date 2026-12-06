@@ -236,6 +236,20 @@ class Handler(BaseHTTPRequestHandler):
             message = str(data.get("message", "")).strip()[:4000]
             image = data.get("image")
 
+            # Automatically detect image-generation requests in normal chat.
+            if mode == "chat" and not image:
+                import re
+
+                patterns = [
+                    r"\b(create|generate|draw|make)\b.{0,80}\b(image|photo|picture)\b",
+                    r"\b(image|photo|picture)\b.{0,80}\b(create|generate|draw|make)\b",
+                    r"(तस्वीर|फोटो|चित्र).{0,50}(बना दो|बनाओ|बना दें|बनाइए|जनरेट कर|तैयार कर)",
+                    r"(बना दो|बनाओ|बना दें|बनाइए|जनरेट कर|तैयार कर).{0,50}(तस्वीर|फोटो|चित्र)"
+                ]
+
+                if any(re.search(pattern, message, re.IGNORECASE) for pattern in patterns):
+                    mode = "generate"
+
             if mode in ("chat", "generate") and not message:
                 self.send_json({"error": "पहले अपना संदेश लिखें।"}, 400)
                 return
