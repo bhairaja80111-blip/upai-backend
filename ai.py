@@ -128,17 +128,35 @@ def gemini_request(model, prompt, image=None, json_mode=False):
 
     answer = ""
     image_result = None
+
+    # Read normal text and image content from model output steps.
     for step in result.get("steps", []):
         if step.get("type") != "model_output":
             continue
+
         for part in step.get("content", []):
             if part.get("type") == "text":
                 answer += part.get("text", "")
+
             elif part.get("type") == "image" and part.get("data"):
                 image_result = {
                     "data": part["data"],
-                    "mime_type": part.get("mime_type", "image/png")
+                    "mime_type": part.get("mime_type", "image/jpeg")
                 }
+
+    # Gemini Interactions API may also expose the final image
+    # directly through the top-level output_image field.
+    output_image = result.get("output_image")
+
+    if not image_result and isinstance(output_image, dict):
+        image_data = output_image.get("data")
+        if image_data:
+            image_result = {
+                "data": image_data,
+                "mime_type": output_image.get(
+                    "mime_type", "image/jpeg"
+                )
+            }
 
     return answer.strip(), image_result
 
