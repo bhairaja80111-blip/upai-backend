@@ -279,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
 
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             mode = str(data.get("mode", "chat")).lower()
-            if mode not in ("chat", "analyze", "live_analyze", "generate", "edit"):
+            if mode not in ("chat", "auto", "analyze", "live_analyze", "generate", "edit"):
                 self.send_json({"error": "गलत अनुरोध प्रकार।"}, 400)
                 return
 
@@ -288,19 +288,43 @@ class Handler(BaseHTTPRequestHandler):
             raw_memory = data.get("memory", "")
             memory = raw_memory.strip()[:2000] if isinstance(raw_memory, str) else ""
 
-            # Automatically detect image-generation requests in normal chat.
-            if mode == "chat" and not image:
-                import re
+            # UP AI Smart Auto Mode: generate, edit, analyze or chat.
+            import re
 
-                patterns = [
-                    r"\b(create|generate|draw|make)\b.{0,80}\b(image|photo|picture)\b",
-                    r"\b(image|photo|picture)\b.{0,80}\b(create|generate|draw|make)\b",
-                    r"(तस्वीर|फोटो|चित्र).{0,50}(बना दो|बनाओ|बना दें|बनाइए|जनरेट कर|तैयार कर)",
-                    r"(बना दो|बनाओ|बना दें|बनाइए|जनरेट कर|तैयार कर).{0,50}(तस्वीर|फोटो|चित्र)"
+            if mode in ("chat", "auto"):
+                text = message.lower()
+
+                edit_patterns = [
+                    r"(edit|change|modify|replace|remove|erase|enhance|improve|retouch)",
+                    r"(background|बैकग्राउंड|पीछे का|कपड़े|ड्रेस|बाल|चेहरा|रंग).{0,60}(बदल|हटा|कर दो|करना|सुधार)",
+                    r"(बदल दो|बदलना है|हटा दो|हटाना है|सुधार दो|साफ कर दो|एडिट कर)",
                 ]
 
-                if any(re.search(pattern, message, re.IGNORECASE) for pattern in patterns):
+                generate_patterns = [
+                    r"\b(create|generate|draw|make|design)\b.{0,100}\b(image|photo|picture|art|illustration)\b",
+                    r"\b(image|photo|picture|art|illustration)\b.{0,100}\b(create|generate|draw|make|design)\b",
+                    r"(तस्वीर|फोटो|चित्र).{0,80}(बना दो|बनाओ|बना दें|बनाइए|जनरेट कर|तैयार कर|दिखाओ)",
+                    r"(बना दो|बनाओ|बना दें|बनाइए|जनरेट कर|तैयार कर).{0,80}(तस्वीर|फोटो|चित्र)",
+                ]
+
+                analyze_patterns = [
+                    r"(what is in|describe|analyze|analyse|identify|explain this photo|इस फोटो में|इस तस्वीर में|फोटो में क्या|तस्वीर में क्या|पहचानो|बताओ इसमें)",
+                ]
+
+                if image:
+                    if any(re.search(x, text, re.IGNORECASE) for x in edit_patterns):
+                        mode = "edit"
+                    else:
+                        mode = "analyze"
+                elif any(re.search(x, text, re.IGNORECASE) for x in generate_patterns):
                     mode = "generate"
+                elif any(re.search(x, text, re.IGNORECASE) for x in analyze_patterns):
+                    self.send_json({"error": "फोटो का विश्लेषण करने के लिए पहले फोटो भेजें।"}, 400)
+                    return
+
+            # Keep ordinary messages in normal chat mode.
+            if mode == "auto":
+                mode = "chat"
 
             if mode in ("chat", "generate") and not message:
                 self.send_json({"error": "पहले अपना संदेश लिखें।"}, 400)
@@ -308,10 +332,6 @@ class Handler(BaseHTTPRequestHandler):
 
             if mode in ("analyze", "live_analyze", "edit") and not image:
                 self.send_json({"error": "पहले फोटो चुनें।"}, 400)
-                return
-
-            if mode == "chat" and image:
-                self.send_json({"error": "फोटो के लिए फोटो वाला विकल्प चुनें।"}, 400)
                 return
 
             clean_image = None
