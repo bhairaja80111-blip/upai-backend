@@ -207,7 +207,7 @@ def cloudflare_image_request(prompt):
 
     return "तस्वीर तैयार है।", {
         "data": image_data,
-        "mime_type": "image/png"
+        "mime_type": "image/jpeg"
     }
 
 
